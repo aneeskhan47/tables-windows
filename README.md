@@ -15,8 +15,8 @@ Tables is written in Rust with [Rune](https://github.com/anomalyco/rune).
 
 <p align="center">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
-<img src="assets/screenshot-light.png" width="750" alt="Tables on a Mac, showing a monthly budget">
+<source media="(prefers-color-scheme: dark)" srcset="assets/windows/screenshot-dark.png">
+<img src="assets/windows/screenshot-light.png" width="750" alt="Tables on Windows, showing a monthly budget">
 </picture>
 </p>
 
