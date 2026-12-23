@@ -3,30 +3,32 @@ name: Tests
 on:
   push:
     branches: [main]
+  pull_request:
+  # Releases run these first.
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
+  # GitHub has no 64-bit Windows 10 or 11 desktops. These are the servers closest to each.
   test:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows 10
+            os: windows-2022
+          - name: Windows 11
+            os: windows-2025
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}
       - run: cargo test --locked
-
-  # Leaves compiled dependencies for releases, which can read main's cache but not another tag's.
-  build:
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release
-      - run: scripts/mac-app.sh
