@@ -1,8 +1,11 @@
 //! Adds Tables to the desktop apps that can use its tools, by editing the settings file where each
 //! lists its MCP servers. Everything else in those files is left as it was.
 
-use std::fs::{self, OpenOptions, Permissions};
+#[cfg(unix)]
+use std::fs::Permissions;
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -39,6 +42,7 @@ impl Kind {
 
     /// An earlier ChatGPT app has the same name and no servers of its own, so the name alone
     /// doesn't tell.
+    #[cfg(unix)]
     fn bundle_id(self) -> &'static str {
         match self {
             Self::Claude => "com.anthropic.claudefordesktop",
@@ -47,6 +51,10 @@ impl Kind {
     }
 
     fn settings(self, home: &Path) -> PathBuf {
+        #[cfg(windows)]
+        if self == Self::Claude {
+            return crate::windows::claude_settings(home);
+        }
         home.join(match self {
             Self::Claude => "Library/Application Support/Claude/claude_desktop_config.json",
             Self::ChatGpt => ".codex/config.toml",
@@ -124,7 +132,10 @@ impl Kind {
     /// Refuses to replace somebody else's server that has the same name.
     fn check_ours(self, command: Option<&str>) -> Result<(), String> {
         let ours = command.is_none_or(|c| {
-            (Path::new(c).file_name()).is_some_and(|n| n.eq_ignore_ascii_case("tables"))
+            (Path::new(c).file_name()).is_some_and(|n| {
+                n.eq_ignore_ascii_case("tables")
+                    || cfg!(windows) && n.eq_ignore_ascii_case("tables.exe")
+            })
         });
         if ours {
             Ok(())
@@ -182,7 +193,10 @@ pub fn start(app: AppHandle<App>) {
     };
     let redraw = app.clone();
     app.update(move |app, _| {
+        #[cfg(unix)]
         let apps = vec!["/Applications".into(), home.join("Applications")];
+        #[cfg(windows)]
+        let apps = crate::windows::apps(&home);
         app.connect = Connect::new(home, apps, exe);
         app.connect.icons = Some(ImageCache::new(Arc::new(move || redraw.update(|_, _| {}))));
         app.connect.look();
@@ -203,12 +217,15 @@ impl Connect {
     pub fn look(&mut self) {
         let before = std::mem::take(&mut self.agents);
         for kind in [Kind::Claude, Kind::ChatGpt] {
+            #[cfg(unix)]
             let bundle = (self.apps.iter())
                 .map(|dir| dir.join(kind.name()).with_extension("app"))
                 .find(|bundle| {
                     fs::read(bundle.join("Contents/Info.plist"))
                         .is_ok_and(|p| String::from_utf8_lossy(&p).contains(kind.bundle_id()))
                 });
+            #[cfg(windows)]
+            let bundle = (self.apps.iter()).find_map(|dir| crate::windows::program(kind, dir));
             let Some(bundle) = bundle else { continue };
             self.agents.push(Agent {
                 kind,
@@ -244,8 +261,11 @@ impl Connect {
 }
 
 /// Refuses a place the app won't stay in. macOS runs a fresh download from a passing copy, and a
-/// disk image goes away.
+/// disk image goes away. Windows runs a program opened inside a zip file from a passing copy too.
 pub fn check_installed(path: &str) -> Result<(), String> {
+    if cfg!(windows) && Path::new(path).starts_with(std::env::temp_dir()) {
+        return Err("Take Tables out of its zip file first, then open it again".into());
+    }
     if path.contains("/AppTranslocation/") || path.starts_with("/Volumes/") {
         return Err("Move Tables to your Applications folder first, then open it again".into());
     }
@@ -267,16 +287,17 @@ fn replace(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
+    #[cfg(unix)]
     let mode = fs::metadata(&path).map_or(0o600, |m| m.permissions().mode());
     let part = path.with_file_name(format!(".tables-{}.tmp", std::process::id()));
     let write = || {
         let mut options = OpenOptions::new();
-        let mut file = options
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&part)?;
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&part)?;
         file.write_all(text.as_bytes())?;
+        #[cfg(unix)]
         file.set_permissions(Permissions::from_mode(mode))?;
         file.sync_all()?;
         fs::rename(&part, &path)

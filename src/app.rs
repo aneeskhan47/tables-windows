@@ -15,6 +15,15 @@ use crate::store::{self, Deleted, Doc, Selection};
 use crate::swipe::Swipe;
 
 pub const APP_ID: &str = "app.tables";
+
+/// The saved tables and settings.
+pub fn open_prefs() -> Prefs {
+    #[cfg(windows)]
+    return crate::windows::prefs();
+    #[cfg(not(windows))]
+    Prefs::open(APP_ID)
+}
+
 /// Seconds of quiet after an edit before it's written.
 const SAVE_AFTER: f64 = 0.4;
 const UNDO_LIMIT: usize = 200;
@@ -24,7 +33,7 @@ pub enum Popover {
     TextColor,
     Fill,
     /// The apps whose agents can work in the tables.
-    #[cfg(unix)]
+    #[cfg(not(target_arch = "wasm32"))]
     Agents,
 }
 
@@ -93,7 +102,7 @@ pub struct App {
     pub prefs: Prefs,
     #[cfg(not(target_arch = "wasm32"))]
     pub link: crate::sync::Link,
-    #[cfg(unix)]
+    #[cfg(not(target_arch = "wasm32"))]
     pub connect: crate::connect::Connect,
     #[cfg(unix)]
     pub updates: crate::update::Updates,
@@ -118,7 +127,7 @@ pub fn now_serial() -> f64 {
 
 impl App {
     pub fn launch() -> Self {
-        Self::with(Prefs::open(APP_ID))
+        Self::with(open_prefs())
     }
 
     pub fn with(mut prefs: Prefs) -> Self {
@@ -161,7 +170,7 @@ impl App {
             prefs,
             #[cfg(not(target_arch = "wasm32"))]
             link: Default::default(),
-            #[cfg(unix)]
+            #[cfg(not(target_arch = "wasm32"))]
             connect: Default::default(),
             #[cfg(unix)]
             updates: Default::default(),

@@ -17,6 +17,14 @@ serde_json = { version = "1", features = ["preserve_order"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", features = ["native-file-dialog"] }
 toml_edit = "0.25"
 
+[target.'cfg(windows)'.dependencies]
+interprocess = "2.4"
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["win-install"] }
+winreg = "0.55"
+
+[target.'cfg(windows)'.build-dependencies]
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["win-resources"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 

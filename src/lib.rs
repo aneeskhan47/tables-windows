@@ -3,15 +3,15 @@
 #![forbid(unsafe_code)]
 
 mod actions;
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 mod agent;
 mod app;
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 mod connect;
 mod edit;
 mod engine;
 mod grid;
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 mod samples;
 mod store;
@@ -24,6 +24,8 @@ mod ui;
 mod ui_tests;
 #[cfg(unix)]
 mod update;
+#[cfg(windows)]
+mod windows;
 
 use app::App;
 use rune::{AppSpec, Titlebar, Tx};
@@ -32,7 +34,8 @@ use rune::{MenuItem, Shortcut};
 
 fn spec(init: fn() -> App) -> AppSpec<App> {
     AppSpec {
-        min_size: Some((720.0, 420.0)),
+        // Windows keeps its window buttons beside the toolbar's own, which takes more room.
+        min_size: Some((if cfg!(windows) { 880.0 } else { 720.0 }, 420.0)),
         families: if cfg!(target_os = "macos") {
             ("system-ui", "ui-monospace")
         } else {
@@ -123,23 +126,30 @@ fn menus() -> Vec<MenuItem<App>> {
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
+    // Windows starts a program again each time it's opened. A second one brings the first forward.
+    #[cfg(windows)]
+    {
+        windows::install_if_asked();
+        if !rune::single_instance(app::APP_ID) {
+            return;
+        }
+        rune::set_app_icon_resource(1);
+    }
     let app = build(App::launch);
     #[cfg(not(target_arch = "wasm32"))]
     let app = {
         let handle = app.handle();
         app.on_ready(move |_| {
             sync::start(handle.clone());
+            mcp::listen(handle.clone());
+            connect::start(handle.clone());
             #[cfg(unix)]
-            {
-                mcp::listen(handle.clone());
-                connect::start(handle.clone());
-                if cfg!(target_os = "macos") {
-                    update::start(handle.clone());
-                }
+            if cfg!(target_os = "macos") {
+                update::start(handle.clone());
             }
         })
     };
-    #[cfg(unix)]
+    #[cfg(not(target_arch = "wasm32"))]
     let app = {
         if std::env::args().any(|a| a == mcp::BEHIND) {
             app.open_inactive()
@@ -151,7 +161,7 @@ pub fn start() {
 }
 
 /// Serves Tables to a local agent over standard input and output.
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 pub fn serve_mcp() {
     mcp::serve();
 }

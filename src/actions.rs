@@ -72,6 +72,11 @@ impl App {
         if let Key::Command(c) = &ev.key {
             let id = match (c, shift) {
                 ('n', false) => "new",
+                // Elsewhere these come from the menu bar, which this window doesn't have on Windows.
+                #[cfg(windows)]
+                ('o', false) => "import",
+                #[cfg(windows)]
+                ('e', true) => "export",
                 ('\\', _) => "sidebar",
                 _ if tx.text_focused() => return false,
                 ('z', false) => "undo",
@@ -132,7 +137,7 @@ impl App {
                 self.showing_deleted = !self.showing_deleted && !self.deleted.is_empty();
                 return true;
             }
-            #[cfg(unix)]
+            #[cfg(not(target_arch = "wasm32"))]
             "agents" => {
                 // The panel opens from the sidebar.
                 self.sidebar = true;
@@ -520,7 +525,7 @@ impl App {
         };
         let options = rune::FileDialogOptions {
             title: "Export CSV".into(),
-            file_name: Some(format!("{}.csv", name.replace(['/', ':'], "-"))),
+            file_name: Some(format!("{}.csv", name.replace(NOT_IN_NAMES, "-"))),
             ..Default::default()
         };
         let csv = self.csv();
@@ -533,6 +538,14 @@ impl App {
         });
     }
 }
+
+/// What a file's name can't have in it.
+#[cfg(not(target_arch = "wasm32"))]
+const NOT_IN_NAMES: &[char] = if cfg!(windows) {
+    &['/', ':', '\\', '*', '?', '"', '<', '>', '|']
+} else {
+    &['/', ':']
+};
 
 /// Adds `(id, title)` pairs to a menu, with a separator at each empty id.
 fn add(menu: PopupMenu, items: &[(&str, &str)]) -> PopupMenu {

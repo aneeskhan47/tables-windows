@@ -4,22 +4,29 @@
 //! and passes each call to the running app over a socket, so the app is the only thing that
 //! touches the tables. It opens the app when a call finds it closed.
 
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::CommandExt;
+#[cfg(unix)]
+use std::os::unix::{
+    fs::PermissionsExt,
+    net::{UnixListener, UnixStream},
+    process::CommandExt,
+};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rune::AppHandle;
-use rune::prefs::Prefs;
 use serde_json::{Value, json};
 
 use crate::agent;
-use crate::app::{APP_ID, App};
+use crate::app::{App, open_prefs};
+#[cfg(windows)]
+use crate::windows::{Listener as UnixListener, Stream as UnixStream};
 
 /// The version without a handshake: each request names the version it uses.
 const MODERN: &str = "2026-07-28";
@@ -29,13 +36,17 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 /// Has the app open without taking focus from the window in use.
 pub const BEHIND: &str = "--behind";
 
+/// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`.
+#[cfg(windows)]
+const DETACHED: u32 = 0x8 | 0x200;
+
 /// How long the window has to answer. A dialog holds it up.
 const ANSWER: Duration = Duration::from_secs(30);
 const LAUNCH: Duration = Duration::from_secs(15);
 
 /// Beside the saved tables, where only this person can reach it.
 fn socket() -> Option<PathBuf> {
-    Some(Prefs::open(APP_ID).path()?.with_file_name("agent.sock"))
+    Some(open_prefs().path()?.with_file_name("agent.sock"))
 }
 
 /// Takes agents' calls while the app runs. Without a socket the app works as usual.
@@ -55,6 +66,7 @@ fn accept(app: &AppHandle<App>) -> io::Result<()> {
     // One left by a run that has ended.
     std::fs::remove_file(&path).ok();
     let listener = UnixListener::bind(&path)?;
+    #[cfg(unix)]
     std::fs::set_permissions(&path, Permissions::from_mode(0o600))?;
     for stream in listener.incoming().flatten() {
         // An agent that hangs up early has nothing left to be told.
@@ -184,7 +196,9 @@ fn forward(name: &str, args: &Value) -> Result<Value, String> {
 
 /// Opens the app behind the window in use, and waits until it takes calls.
 fn launch(socket: &Path) -> io::Result<UnixStream> {
-    let exe = std::env::current_exe()?.canonicalize()?;
+    let exe = std::env::current_exe()?;
+    #[cfg(unix)]
+    let exe = exe.canonicalize()?;
     let bundle = exe
         .ancestors()
         .find(|p| p.extension().is_some_and(|e| e == "app"));
@@ -203,10 +217,13 @@ fn launch(socket: &Path) -> io::Result<UnixStream> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        // Outlives the agent that needed it.
-        .process_group(0)
-        .spawn()?;
+        .stderr(Stdio::null());
+    // Outlives the agent that needed it.
+    #[cfg(unix)]
+    command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(DETACHED);
+    command.spawn()?;
     let start = Instant::now();
     loop {
         match UnixStream::connect(socket) {

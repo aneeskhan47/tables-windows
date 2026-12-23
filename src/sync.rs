@@ -399,7 +399,11 @@ fn service(folder: &str) -> String {
     }
 }
 
+#[cfg(windows)]
+use crate::windows::drives;
+
 /// The synced drives on this computer.
+#[cfg(not(windows))]
 fn drives() -> Vec<(String, PathBuf)> {
     let Some(home) = std::env::home_dir() else {
         return Vec::new();
@@ -433,8 +437,19 @@ fn drives() -> Vec<(String, PathBuf)> {
     found
 }
 
+/// What to call this computer, for tables kept only on it.
+const HERE: &str = if cfg!(windows) {
+    "On This PC"
+} else {
+    "On This Mac"
+};
+
 /// What to call the place a folder is in.
 fn place(dir: &Path) -> String {
+    #[cfg(windows)]
+    if let Some(name) = crate::windows::service(dir) {
+        return name;
+    }
     let parts: Vec<String> = dir
         .iter()
         .map(|p| p.to_string_lossy().into_owned())
@@ -451,7 +466,9 @@ fn place(dir: &Path) -> String {
         return "Dropbox".into();
     }
     match &parts[..] {
-        [.., parent, last] if last == "Tables" && parent != "/" => parent.clone(),
+        [.., parent, last] if last == "Tables" && parent != std::path::MAIN_SEPARATOR_STR => {
+            parent.clone()
+        }
         [.., last] => last.clone(),
         [] => String::new(),
     }
@@ -642,7 +659,7 @@ impl App {
     }
 
     pub fn place(&self) -> String {
-        (self.link.dir.as_deref()).map_or_else(|| "On This Mac".into(), place)
+        (self.link.dir.as_deref()).map_or_else(|| HERE.into(), place)
     }
 
     pub fn place_menu(&self) -> PopupMenu {
@@ -650,7 +667,7 @@ impl App {
         let within = |root: &Path| here.is_some_and(|dir| dir.starts_with(root));
         let drives = drives();
         let mut menu = PopupMenu::new()
-            .item(PopupItem::new("local", "On This Mac Only").checked(here.is_none()))
+            .item(PopupItem::new("local", format!("{HERE} Only")).checked(here.is_none()))
             .separator();
         for (name, root) in &drives {
             let id = format!("drive:{}", root.display());
@@ -688,6 +705,8 @@ impl App {
                 if let Some(dir) = &self.link.dir {
                     let opener = if cfg!(target_os = "macos") {
                         "open"
+                    } else if cfg!(windows) {
+                        "explorer"
                     } else {
                         "xdg-open"
                     };

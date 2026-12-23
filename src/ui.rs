@@ -39,6 +39,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let hair = if cx.env().scale >= 1.5 { 0.5 } else { 1.0 };
     let lights = cx.titlebar_inset();
+    // Room for the window buttons Windows draws at the right.
+    let trailing = if cfg!(windows) {
+        cx.chrome_insets().trailing
+    } else {
+        0.0
+    };
 
     let main = col()
         .key("main")
@@ -46,7 +52,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .min_w(0.0)
         .h_full()
         .fill(t.bg)
-        .child(toolbar(app, &t, if app.sidebar { 0.0 } else { lights }))
+        .child(toolbar(
+            app,
+            &t,
+            if app.sidebar { 0.0 } else { lights },
+            trailing,
+        ))
         .child(formula_bar(app, &t, hair))
         .child(grid::view(app, &t, &kit, hair));
     let mut root = row()
@@ -74,7 +85,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .on_press(|s: &mut App| s.popover = None),
         );
         root = root.child(match p {
-            #[cfg(unix)]
+            #[cfg(not(target_arch = "wasm32"))]
             Popover::Agents => agents(app, &t, hair),
             Popover::TextColor | Popover::Fill => palette(app, &t, p),
         });
@@ -274,7 +285,9 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, hair: f32, lights: f32) -> El {
         agents_button(app, t).map(|b| b.mx(LIST_PAD)),
         Some(bottom),
     ];
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let footer = [agents_button(app, t).map(|b| b.mx(LIST_PAD)), Some(bottom)];
+    #[cfg(target_arch = "wasm32")]
     let footer = [Some(bottom)];
     let footer = footer.into_iter().flatten();
     row()
@@ -342,7 +355,7 @@ fn update_button(app: &App, t: &Theme) -> Option<El> {
 }
 
 /// Offers to connect the apps with agents found on this Mac. Without one there is nothing to offer.
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 fn agents_button(app: &App, t: &Theme) -> Option<El> {
     let agents = &app.connect.agents;
     let on: Vec<&str> = (agents.iter().filter(|a| a.is_connected()))
@@ -731,7 +744,7 @@ fn when(ms: i64, today: f64) -> String {
 
 // The toolbar
 
-fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
+fn toolbar(app: &App, t: &Theme, lights: f32, trailing: f32) -> El {
     let style = app.style();
     let computed = app.calc.values().get(&app.sel().active);
     let align = style.align.or(computed.map(|c| match c.value {
@@ -759,7 +772,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
         .pr(6.0 + 2.0)
         .h(0.0)
         .a11y_hidden();
-    left = left.child(col().min_w(0.0).max_w(320.0).child(title_width).child(
+    left = left.child(col().shrink().min_w(0.0).max_w(320.0).child(title_width).child(
         text_input(&app.title, font(15.0, 600.0))
             .key("title")
             .label("Table name")
@@ -837,7 +850,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
         .h(BAR_H)
         .items_center()
         .pl(if lights > 0.0 { lights + 8.0 } else { 12.0 })
-        .pr(12.0)
+        .pr(trailing + 12.0)
         .window_drag()
         .child(left)
         .child(
@@ -1135,7 +1148,7 @@ fn assist(app: &App, t: &Theme) -> Option<El> {
 }
 
 /// The apps that can be given Tables' tools, each with a button to do it.
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 fn agents(app: &App, t: &Theme, hair: f32) -> El {
     let line = |s: String, color: Color| text(s).font(font(12.0, 400.0)).color(color).wrap();
     let mut list = col()

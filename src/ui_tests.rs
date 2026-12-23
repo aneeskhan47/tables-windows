@@ -134,7 +134,7 @@ impl Window {
     }
 
     /// A call from a local agent.
-    #[cfg(unix)]
+    #[cfg(not(target_arch = "wasm32"))]
     fn agent(&mut self, tool: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
         let mut reply = Err("not run".into());
         self.rt
@@ -364,7 +364,11 @@ fn selected_columns_sort_by_any_one_of_them() {
     };
     let sort = |w: &mut Window, id: &str| {
         w.click("more");
-        w.rt.resolve_popup(Some(id)).unwrap();
+        if rune::popup_menu_supported() {
+            w.rt.resolve_popup(Some(id)).unwrap();
+        } else {
+            w.click(&format!("menu-item-{id}"));
+        }
         w.frames(2);
     };
     // Whole columns, starting the drag in A.
@@ -585,7 +589,7 @@ fn a_small_swipe_a_scroll_or_a_press_leaves_the_list_closed() {
     assert!(!w.rt.state.swipe.is_open("trip"));
 }
 
-#[cfg(unix)]
+#[cfg(not(target_arch = "wasm32"))]
 mod agent {
     use serde_json::json;
 
@@ -823,5 +827,95 @@ fn a_press_connects_an_installed_app_and_another_disconnects_it() {
     w.frames(40);
     w.click("connect-Claude");
     assert!(!std::fs::read_to_string(&kept).unwrap().contains("Tables"));
+    std::fs::remove_dir_all(&home).ok();
+}
+
+#[cfg(windows)]
+#[test]
+fn the_toolbar_stays_clear_of_the_window_buttons() {
+    for width in [880.0, 1180.0] {
+        let app = crate::build(|| App::with(Prefs::memory()));
+        let mut rt = app.headless_runtime((width, 760.0), Env::new(true, 1.0));
+        let mut chrome = rt.chrome_insets();
+        chrome.trailing = 138.0;
+        rt.set_chrome_insets(chrome);
+        let mut w = Window { rt };
+        w.frames(4);
+        // With the sidebar, then without it.
+        for _ in 0..2 {
+            let (more, _) = w.rt.find("more").unwrap();
+            assert!(more + 14.0 <= width - chrome.trailing, "{more} at {width}");
+            w.cmd('\\');
+            w.frames(30);
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_long_name_stays_clear_of_the_toolbar() {
+    let app = crate::build(|| App::with(Prefs::memory()));
+    let mut rt = app.headless_runtime((880.0, 760.0), Env::new(true, 1.0));
+    let mut chrome = rt.chrome_insets();
+    chrome.trailing = 138.0;
+    rt.set_chrome_insets(chrome);
+    let mut w = Window { rt };
+    let id = w.rt.state.doc().id.clone();
+    let name = "Quarterly revenue by region and product";
+    w.agent("update_table", serde_json::json!({"table": id, "title": name}))
+        .unwrap();
+    w.frames(4);
+    let ([x, _, width, _], _) = w.rt.presented("title").unwrap();
+    let ([format, ..], _) = w.rt.presented("format").unwrap();
+    assert!(x + width <= format, "{x} + {width} > {format}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_press_connects_an_installed_app_and_another_disconnects_it() {
+    let home = std::env::temp_dir().join(format!("tables-connect-{}", std::process::id()));
+    std::fs::remove_dir_all(&home).ok();
+    let install = |name: &str, exe: &str| {
+        let dir = home.join("Apps").join(name);
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        std::fs::write(dir.join("app").join(exe), "").unwrap();
+        dir
+    };
+    let apps = vec![
+        install("Claude_1.0_x64__abc", "claude.exe"),
+        install("OpenAI.ChatGPT-Desktop_1.0_x64__abc", "ChatGPT.exe"),
+        install("OpenAI.Codex_1.0_x64__abc", "Codex.exe"),
+    ];
+    let kept = home.join(r"AppData\Local\Claude-Data\claude_abc\claude_desktop_config.json");
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::write(&kept, r#"{"zoom": 1.25}"#).unwrap();
+
+    let mut w = Window::open();
+    let exe = r"C:\Apps\Tables\tables.exe";
+    let connect = crate::connect::Connect::new(home.clone(), apps, exe.into());
+    w.rt.update(|app, _| app.connect = connect);
+    w.rt.update(|app, tx| {
+        app.command("agents", tx);
+    });
+    w.frames(3);
+    assert_eq!(w.rt.state.connect.agents.len(), 2);
+
+    w.click("connect-Claude");
+    let read = |path: &std::path::Path| std::fs::read_to_string(path).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&read(&kept)).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({
+            "zoom": 1.25,
+            "mcpServers": {"tables": {"command": exe, "args": ["mcp"]}},
+        })
+    );
+    w.frames(40);
+    w.click("connect-ChatGPT");
+    assert!(read(&home.join(r".codex\config.toml")).contains("[mcp_servers.tables]"));
+
+    w.frames(40);
+    w.click("connect-Claude");
+    assert!(!read(&kept).contains("tables.exe"));
     std::fs::remove_dir_all(&home).ok();
 }
