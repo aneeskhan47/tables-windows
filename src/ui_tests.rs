@@ -454,6 +454,22 @@ fn clicking_the_name_selects_it_and_a_second_click_places_the_caret() {
 }
 
 #[test]
+fn a_long_name_gives_way_to_the_tools_in_the_narrowest_window() {
+    let mut w = Window::open();
+    w.click("title");
+    w.keys("Kryptea Program and the Twelve Week Strength Plan\n");
+    let narrowest = if cfg!(windows) { 880.0 } else { 720.0 };
+    w.rt.set_viewport((narrowest, 760.0), 2.0);
+    w.frames(3);
+    let rect = |key: &str| {
+        let els = w.rt.elements();
+        els.into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect
+    };
+    let (name, format) = (rect("title"), rect("format"));
+    assert!(name[0] + name[2] < format[0], "{name:?} runs under {format:?}");
+}
+
+#[test]
 fn the_list_previews_what_formulas_in_the_first_column_show() {
     let mut w = Window::blank();
     w.keys("=C1\t\tBench press\n");
@@ -849,25 +865,6 @@ fn the_toolbar_stays_clear_of_the_window_buttons() {
             w.frames(30);
         }
     }
-}
-
-#[cfg(windows)]
-#[test]
-fn a_long_name_stays_clear_of_the_toolbar() {
-    let app = crate::build(|| App::with(Prefs::memory()));
-    let mut rt = app.headless_runtime((880.0, 760.0), Env::new(true, 1.0));
-    let mut chrome = rt.chrome_insets();
-    chrome.trailing = 138.0;
-    rt.set_chrome_insets(chrome);
-    let mut w = Window { rt };
-    let id = w.rt.state.doc().id.clone();
-    let name = "Quarterly revenue by region and product";
-    w.agent("update_table", serde_json::json!({"table": id, "title": name}))
-        .unwrap();
-    w.frames(4);
-    let ([x, _, width, _], _) = w.rt.presented("title").unwrap();
-    let ([format, ..], _) = w.rt.presented("format").unwrap();
-    assert!(x + width <= format, "{x} + {width} > {format}");
 }
 
 #[cfg(windows)]

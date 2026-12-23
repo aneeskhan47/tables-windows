@@ -40,7 +40,7 @@ Each of these is the Windows equivalent of something in the Mac app:
 | Command shortcuts, such as Command-Z | Ctrl shortcuts, such as Ctrl+Z |
 | A menu bar | The toolbar, right-click menus and the same shortcuts, such as Ctrl+O to import and Ctrl+Shift+E to export |
 | Window buttons at the left | Window buttons at the right, where the toolbar makes room for them |
-| On This Mac | On This PC |
+| On My Mac | On My PC |
 | Show Folder opens Finder | Show Folder opens File Explorer |
 | Finds synced folders where macOS keeps them | Finds OneDrive, Dropbox, iCloud Drive and Google Drive where Windows keeps them |
 | Connects the Claude and ChatGPT apps for Mac | Connects the Claude and ChatGPT apps for Windows |

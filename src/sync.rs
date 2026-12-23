@@ -439,9 +439,9 @@ fn drives() -> Vec<(String, PathBuf)> {
 
 /// What to call this computer, for tables kept only on it.
 const HERE: &str = if cfg!(windows) {
-    "On This PC"
+    "On My PC"
 } else {
-    "On This Mac"
+    "On My Mac"
 };
 
 /// What to call the place a folder is in.
@@ -667,7 +667,7 @@ impl App {
         let within = |root: &Path| here.is_some_and(|dir| dir.starts_with(root));
         let drives = drives();
         let mut menu = PopupMenu::new()
-            .item(PopupItem::new("local", format!("{HERE} Only")).checked(here.is_none()))
+            .item(PopupItem::new("local", HERE).checked(here.is_none()))
             .separator();
         for (name, root) in &drives {
             let id = format!("drive:{}", root.display());
