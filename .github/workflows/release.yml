@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a tag such as v0.1.3 tests and builds the app, tries the installer on Windows 10 and 11,
 # then publishes the installer and the portable zip file. A tag carries the version of the Mac app
-# it matches. Running this by hand does everything but publish.
+# it matches, whose release notes it shares. Running this by hand does everything but publish.
 on:
   push:
     tags: ["v*"]
@@ -67,6 +67,11 @@ jobs:
         with:
           name: Tables
           path: dist
+      # The release before this one, to try upgrading it.
+      - run: gh release download --pattern Tables-Setup.exe --dir previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - run: scripts/windows-try.ps1
 
   publish:
@@ -87,8 +92,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          cat > notes.md <<EOF
-          Tables $version for 64-bit Windows 10 and 11. This is an unofficial port of [Taylor Otwell's Mac app](https://github.com/taylorotwell/tables), with no features added.
+          # What changed is what changed in the Mac app.
+          gh release view "$GITHUB_REF_NAME" --repo taylorotwell/tables --json body --jq .body > notes.md
+          cat >> notes.md <<'EOF'
+
+          ## Installing on Windows
 
           - **Tables-Setup.exe** installs Tables and adds it to the Start menu.
           - **Tables-Portable.zip** runs without installing. Unzip it first.

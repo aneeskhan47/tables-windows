@@ -2,7 +2,7 @@
 
 Tables is a minimal, native spreadsheet app. It's like Apple Notes for Excel.
 
-> **This is an unofficial fork of [taylorotwell/tables](https://github.com/taylorotwell/tables), Taylor Otwell's Mac app, ported to Windows 10 and 11.** Nothing new has been added. It's the same app with the same version numbers, changed only where Windows needs it. All credit for Tables goes to Taylor.
+> **This is an unofficial fork of [taylorotwell/tables](https://github.com/taylorotwell/tables), Taylor Otwell's Mac app, ported to Windows 10 and 11.** Its purpose is 100% 1:1 parity with the Mac app: the same features, the same look and the same version numbers. Nothing new is added, and the only changes are where a Windows equivalent is needed. All credit for Tables goes to Taylor.
 
 - Over 100 of the functions you already know, from `SUM` and `IF` to `XLOOKUP`.
 - Currency, percent and date formats, text styles, and cell colors.
