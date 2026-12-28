@@ -51,7 +51,16 @@ fn build(init: fn() -> App) -> rune::App<App> {
         .on_close(leave)
         .on_quit(leave);
     #[cfg(not(target_arch = "wasm32"))]
-    let app = menus().into_iter().fold(app, rune::App::menu_item);
+    let app = menus()
+        .into_iter()
+        .fold(app, rune::App::menu_item)
+        .on_open_files(|s, paths, tx| {
+            for path in paths {
+                s.open_file(path, tx);
+            }
+            // The system leaves a minimized window in the Dock.
+            tx.focus_window("main");
+        });
     app
 }
 
