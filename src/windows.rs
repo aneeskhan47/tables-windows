@@ -2,6 +2,7 @@
 //! apps and synced folders are, and how Tables installs itself.
 
 use std::cell::Cell;
+use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -11,7 +12,7 @@ use interprocess::local_socket as pipe;
 use interprocess::local_socket::traits::{Listener as _, Stream as _};
 use interprocess::local_socket::{GenericNamespaced, ToNsName};
 use rune::prefs::Prefs;
-use rune_update::win_install::{ProductSpec, run_if_asked_with_product};
+use rune_update::win_install::{ProductSpec, WinFileAssoc, run_if_asked_with_product};
 
 use crate::app::APP_ID;
 use crate::connect::Kind;
@@ -41,13 +42,23 @@ pub fn prefs() -> Prefs {
 /// Installs or removes Tables if that's what this launch is for, and doesn't return then.
 pub fn install_if_asked() {
     let spec = || {
+        // This lists Tables under Open With, and leaves the files with the app that has them.
+        let opens = |ext| WinFileAssoc::new(ext, "").with_description("Delimited Text");
         let exe = concat!(env!("CARGO_PKG_NAME"), ".exe");
         Some(
             ProductSpec::new("Tables", APP_ID, exe, env!("CARGO_PKG_VERSION"))
-                .with_publisher("Tables"),
+                .with_publisher("Tables")
+                .with_file_types(vec![opens("csv"), opens("tsv")]),
         )
     };
     run_if_asked_with_product(spec, data_dir);
+}
+
+/// The files among a launch's arguments, which is how Windows opens them with an app.
+pub fn files(args: &[OsString], dir: Option<&Path>) -> Vec<PathBuf> {
+    let dir = dir.unwrap_or(Path::new(""));
+    let paths = args.iter().map(|arg| dir.join(arg));
+    paths.filter(|path| path.is_file()).collect()
 }
 
 // The pipe that agents reach the app by. These have the parts of `UnixListener` and `UnixStream`
@@ -313,6 +324,20 @@ mod tests {
         assert_eq!(line.trim(), sent.to_uppercase());
         let _quiet = Stream::connect(&path).unwrap();
         assert_eq!(server.join().unwrap(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_launch_opens_the_files_it_names_and_not_its_options() {
+        let dir = std::env::temp_dir().join(format!("tables-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let csv = dir.join("Café costs.csv");
+        std::fs::write(&csv, "Item,Cost\n").unwrap();
+        let args = |all: &[&str]| all.iter().map(OsString::from).collect::<Vec<_>>();
+        let whole = csv.to_str().unwrap();
+        assert_eq!(files(&args(&[whole, crate::mcp::BEHIND]), None), [csv.clone()]);
+        assert_eq!(files(&args(&["Café costs.csv", "gone.csv"]), Some(&dir)), [csv]);
+        assert!(files(&args(&[crate::mcp::BEHIND]), Some(&dir)).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

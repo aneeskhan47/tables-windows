@@ -54,8 +54,25 @@ fn build(init: fn() -> App) -> rune::App<App> {
         .on_close(leave)
         .on_quit(leave);
     #[cfg(not(target_arch = "wasm32"))]
-    let app = menus().into_iter().fold(app, rune::App::menu_item);
+    let app = menus()
+        .into_iter()
+        .fold(app, rune::App::menu_item)
+        .on_open_files(open_files);
+    // Windows starts the app again for a file, and that one hands its arguments to this one.
+    #[cfg(windows)]
+    let app = app.on_open_args(|s, launch, tx| {
+        open_files(s, &windows::files(&launch.args, launch.cwd.as_deref()), tx);
+    });
     app
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_files(s: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx) {
+    for path in paths {
+        s.open_file(path, tx);
+    }
+    // The system leaves a minimized window in the Dock.
+    tx.focus_window("main");
 }
 
 /// Keeps everything typed so far before the window goes.
@@ -136,6 +153,15 @@ pub fn start() {
         rune::set_app_icon_resource(1);
     }
     let app = build(App::launch);
+    // The files this launch is for, before the first frame as on a Mac.
+    #[cfg(windows)]
+    {
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let files = windows::files(&args, std::env::current_dir().ok().as_deref());
+        if !files.is_empty() {
+            app.handle().update(move |s, tx| open_files(s, &files, tx));
+        }
+    }
     #[cfg(not(target_arch = "wasm32"))]
     let app = {
         let handle = app.handle();

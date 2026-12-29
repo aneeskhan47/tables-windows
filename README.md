@@ -42,6 +42,7 @@ Each of these is the Windows equivalent of something in the Mac app:
 | Window buttons at the left | Window buttons at the right, where the toolbar makes room for them |
 | On My Mac | On My PC |
 | Show Folder opens Finder | Show Folder opens File Explorer |
+| Opens CSV files from Finder | Opens CSV files from File Explorer: right-click one, then **Open with** > **Tables**. The installer adds this |
 | Finds synced folders where macOS keeps them | Finds OneDrive, Dropbox, iCloud Drive and Google Drive where Windows keeps them |
 | Connects the Claude and ChatGPT apps for Mac | Connects the Claude and ChatGPT apps for Windows |
 | Agents reach the app through a Unix socket | Agents reach the app through a named pipe |

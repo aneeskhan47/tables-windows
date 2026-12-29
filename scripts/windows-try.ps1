@@ -48,9 +48,21 @@ Invoke-App (Resolve-Path dist\Tables-Setup.exe).Path '--no-launch', '--quiet'
 if ($agent) { $agent.StandardInput.Close(); if (-not $agent.WaitForExit(10000)) { $agent.Kill() } }
 if (-not (Test-Path $shortcut)) { throw 'It is not in the Start menu' }
 Test-Agent "$root\tables.exe" $version
+$classes = 'HKCU:\Software\Classes'
+foreach ($type in 'csv', 'tsv') {
+    $opens = (Get-Item "$classes\app.tables.$type\shell\open\command").GetValue('')
+    if ($opens -ne "`"$root\tables.exe`" `"%1`"") { throw "Opens .$type files with $opens" }
+    if ((Get-Item "$classes\.$type\OpenWithProgids").Property -notcontains "app.tables.$type") { throw "Not under Open With for .$type" }
+    # The files stay with the app that has them.
+    if ((Get-Item "$classes\.$type").GetValue('')) { throw "Took over .$type files" }
+}
 Invoke-App "$root\tables.exe" '--uninstall', '--quiet'
 foreach ($n in 1..30) { if (Test-Path $root) { Start-Sleep 1 } }
 if ((Test-Path $root) -or (Test-Path $shortcut)) { throw 'Uninstalling left something behind' }
+foreach ($type in 'csv', 'tsv') {
+    $left = Get-Item "$classes\.$type\OpenWithProgids" -ErrorAction Ignore
+    if ((Test-Path "$classes\app.tables.$type") -or $left.Property -contains "app.tables.$type") { throw "Still under Open With for .$type" }
+}
 'Installed and uninstalled'
 
 Expand-Archive dist\Tables-Portable.zip dist\portable -Force
